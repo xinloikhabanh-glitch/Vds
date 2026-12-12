@@ -1,0 +1,18 @@
+name: Build VDSTool
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile dylib
+        run: |
+          mkdir -p out
+          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 \
+            -install_name @rpath/VDSTool.dylib \
+            -framework Foundation -framework UIKit -framework AVFoundation -framework CoreMedia \
+            -framework QuartzCore -framework CoreImage -framework PhotosUI -framework UniformTypeIdentifiers \
+            src/*.m -o out/VDSTool.dylib
+          codesign -f -s - out/VDSTool.dylib
+      - uses: actions/upload-artifact@v4
+        with: { name: VDSTool, path: out/VDSTool.dylib }
