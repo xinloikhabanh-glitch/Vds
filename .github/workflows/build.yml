@@ -1,18 +1,55 @@
-name: Build VDSTool
-on: [push, workflow_dispatch]
+name: Build VDSTool dylib
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-13
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Compile dylib
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Theos
         run: |
-          mkdir -p out
-          xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -dynamiclib -fobjc-arc -O2 \
-            -install_name @rpath/VDSTool.dylib \
-            -framework Foundation -framework UIKit -framework AVFoundation -framework CoreMedia \
-            -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework PhotosUI -framework UniformTypeIdentifiers \
-            src/*.m -o out/VDSTool.dylib
-          codesign -f -s - out/VDSTool.dylib
-      - uses: actions/upload-artifact@v4
-        with: { name: VDSTool, path: out/VDSTool.dylib }
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        run: |
+          brew install ldid
+          # SDK (nếu cần thêm)
+          # mkdir -p $THEOS/sdks
+          # curl -L ... (bạn có thể thêm SDK iPhoneOS16.5.sdk.tar.gz nếu muốn)
+
+      - name: Build package
+        run: |
+          export THEOS=$HOME/theos
+          make package FINALPACKAGE=1
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VDSTool-deb
+          path: packages/*.deb
+
+      - name: Upload dylib (extracted)
+        run: |
+          mkdir -p output
+          # Extract dylib from deb if needed
+          find packages -name "*.deb" -exec dpkg-deb -x {} output \; || true
+          find output -name "*.dylib" -exec cp {} output/ \; || true
+          ls -la output/ || true
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VDSTool-dylib
+          path: |
+            output/**/*.dylib
+            .theos/obj/**/*.dylib
+        if: always()
