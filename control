@@ -1,0 +1,11 @@
+Package: com.hoanghieuu.vdstool
+Name: VDS Tool Version Pro
+Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 15.0)
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Tool tiện ích hỗ trợ làm Video Star nhanh chóng - Liquid Glass UI. Admin: Hoang Hieuu
+Maintainer: HgHeius Developer
+Author: HgHeius Developer
+Section: Tweaks
+Icon: 
+Homepage: https://zalo.me/84966674509
