@@ -1,4 +1,4 @@
-name: Build VDSTool dylib
+name: Build VDSTool
 
 on:
   push:
@@ -7,49 +7,69 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-14
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Theos
+      - name: Cache Theos
+        id: cache-theos
+        uses: actions/cache@v4
+        with:
+          path: ~/theos
+          key: theos-v3-${{ runner.os }}
+
+      - name: Setup Theos (chỉ khi chưa có cache)
+        if: steps.cache-theos.outputs.cache-hit != 'true'
         run: |
-          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          git clone --depth=1 --recursive https://github.com/theos/theos.git $HOME/theos
+          # Giảm kích thước không cần thiết
+          rm -rf $HOME/theos/vendor/templates $HOME/theos/docs || true
+
+      - name: Export THEOS
+        run: |
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
-      - name: Install dependencies
+      - name: Install ldid (nhanh)
         run: |
-          brew install ldid
-          # SDK (nếu cần thêm)
-          # mkdir -p $THEOS/sdks
-          # curl -L ... (bạn có thể thêm SDK iPhoneOS16.5.sdk.tar.gz nếu muốn)
+          if ! command -v ldid &> /dev/null; then
+            brew install ldid || {
+              # fallback nếu brew chậm
+              curl -L -o /tmp/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_x86_64
+              chmod +x /tmp/ldid
+              sudo mv /tmp/ldid /usr/local/bin/ldid
+            }
+          fi
+          ldid 2>&1 | head -1 || true
 
-      - name: Build package
+      - name: Build
         run: |
           export THEOS=$HOME/theos
-          make package FINALPACKAGE=1
+          make clean || true
+          make package FINALPACKAGE=1 -j$(sysctl -n hw.ncpu)
 
-      - name: Upload .deb artifact
+      - name: List output
+        run: |
+          echo "=== Packages ==="
+          ls -la packages/ || true
+          echo "=== .theos/obj ==="
+          find .theos -name "*.dylib" 2>/dev/null || true
+
+      - name: Upload .deb
         uses: actions/upload-artifact@v4
         with:
           name: VDSTool-deb
           path: packages/*.deb
+          if-no-files-found: warn
 
-      - name: Upload dylib (extracted)
-        run: |
-          mkdir -p output
-          # Extract dylib from deb if needed
-          find packages -name "*.deb" -exec dpkg-deb -x {} output \; || true
-          find output -name "*.dylib" -exec cp {} output/ \; || true
-          ls -la output/ || true
-
-      - name: Upload dylib artifact
+      - name: Upload dylib
         uses: actions/upload-artifact@v4
         with:
           name: VDSTool-dylib
           path: |
-            output/**/*.dylib
             .theos/obj/**/*.dylib
-        if: always()
+            packages/**/*.dylib
+          if-no-files-found: warn
